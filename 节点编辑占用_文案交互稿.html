@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频合成节点 · 编辑占用与申请编辑 文案交互稿（深色）</title>
+<style>
+  :root{
+    /* 统一深色 —— 目标态 */
+    --canvas:#1A1C20;
+    --panel:#202228;             /* 分区 */
+    --surface:#25272E;           /* 卡片/弹窗/toast */
+    --surface-2:#2C2F37;         /* 次级/输入 */
+    --line:rgba(255,255,255,.10);
+    --line-strong:rgba(255,255,255,.16);
+    --teal:#56C7CF; --teal-grad:linear-gradient(135deg,#0F766E 0%,#14B8A6 100%);
+    --text:#ECEEF2; --sub:#9AA1AD; --faint:#6B7280;
+    --amber:#F59E0B; --green:#22C55E; --red:#F87171;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:var(--canvas);
+    background-image:radial-gradient(rgba(255,255,255,.10) 1px, transparent 1px);
+    background-size:22px 22px;
+    color:var(--text); padding:40px 24px 80px; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  .page-title{font-size:26px;font-weight:700;color:#fff;letter-spacing:-.01em}
+  .page-sub{font-size:14px;color:var(--sub);margin-top:8px;line-height:1.7;max-width:800px}
+  .page-sub b{color:var(--text)}
+
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:36px}
+  @media(max-width:920px){.cols{grid-template-columns:1fr}}
+
+  .side{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px 22px 26px;
+        box-shadow:0 18px 40px rgba(0,0,0,.4)}
+  .side-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .badge-role{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px}
+  .role-b{background:rgba(56,189,248,.16);color:#7DD3FC}
+  .role-a{background:rgba(52,211,153,.16);color:#6EE7B7}
+  .side-title{font-size:17px;font-weight:700;color:#fff}
+  .side-desc{font-size:12.5px;color:var(--sub);margin:6px 0 20px;line-height:1.6}
+
+  .step{margin-bottom:22px}
+  .step-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub);
+              text-transform:uppercase;letter-spacing:.04em;margin-bottom:12px}
+  .step-num{width:20px;height:20px;border-radius:6px;background:rgba(255,255,255,.09);color:#CBD5E1;
+            display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+  .stage{background:var(--canvas);
+         background-image:radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px);
+         background-size:20px 20px;
+         border:1px solid var(--line);border-radius:16px;padding:24px;
+         display:flex;justify-content:center;align-items:center;min-height:150px}
+
+  /* ---- 节点卡（深色）---- */
+  .node{width:300px;background:var(--surface);border:2px solid var(--teal);border-radius:18px;
+        box-shadow:0 16px 34px rgba(0,0,0,.45);position:relative;overflow:visible}
+  .node.locked{border-color:rgba(255,255,255,.18)}
+  .node-hd{display:flex;align-items:center;gap:8px;padding:13px 15px 9px}
+  .ico{width:16px;height:16px;flex-shrink:0}
+  .node-name{font-size:14px;font-weight:600;color:var(--text)}
+  .node-seg{margin-left:auto;font-size:11px;font-weight:500;color:var(--sub)}
+  .thumb{margin:0 15px;height:104px;border-radius:12px;background:#15171B;
+         display:flex;align-items:center;justify-content:center}
+  .node-foot{padding:11px 15px 13px}
+  .btn-open{width:100%;height:36px;border:none;border-radius:9px;color:#fff;font-size:13px;font-weight:600;
+            font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--teal-grad)}
+  .btn-open.dim{background:rgba(255,255,255,.07);color:var(--faint);cursor:not-allowed}
+
+  .occ{position:absolute;top:-12px;left:12px;display:flex;align-items:center;gap:6px;
+       background:var(--surface-2);border:1px solid var(--line-strong);border-radius:999px;padding:3px 10px 3px 4px;
+       box-shadow:0 6px 16px rgba(0,0,0,.4)}
+  .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+      font-size:10px;font-weight:700;color:#fff}
+  .av.zhang{background:#F59E0B}
+  .av.li{background:#6366F1}
+  .occ-txt{font-size:11px;font-weight:600;color:var(--text)}
+  .live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(34,197,94,.22)}
+
+  /* ---- 弹窗（深色）---- */
+  .dlg{width:340px;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+       box-shadow:0 26px 70px rgba(0,0,0,.6);padding:24px 24px 22px}
+  .dlg-ico{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .di-amber{background:rgba(245,158,11,.15)}
+  .dlg-title{font-size:16px;font-weight:700;color:#fff;line-height:1.4}
+  .dlg-body{font-size:13px;color:var(--sub);line-height:1.65;margin-top:9px}
+  .dlg-body b{color:var(--text);font-weight:600}
+  .dlg-actions{display:flex;gap:10px;margin-top:20px}
+  .bt{flex:1;height:42px;border:none;border-radius:11px;font-size:13.5px;font-weight:600;font-family:inherit;cursor:pointer}
+  .bt-ghost{background:var(--surface-2);color:var(--text)}
+  .bt-primary{background:var(--teal-grad);color:#fff}
+  .bt-green{background:var(--green);color:#06210F}
+  .txtlink{display:block;text-align:center;font-size:12.5px;color:var(--faint);margin-top:14px;cursor:pointer}
+
+  /* ---- toast（深色）---- */
+  .toast{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);
+         border-radius:14px;padding:13px 16px;box-shadow:0 16px 36px rgba(0,0,0,.5);min-width:320px}
+  .spin{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.16);border-top-color:var(--teal);border-radius:50%;
+        animation:sp .8s linear infinite;flex-shrink:0}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .t-title{font-size:13px;font-weight:600;color:#fff}
+  .t-sub{font-size:11.5px;color:var(--sub);margin-top:2px}
+  .t-act{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--teal);cursor:pointer;white-space:nowrap}
+  .ck{width:20px;height:20px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .xk{width:20px;height:20px;border-radius:50%;background:#4B5563;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+  /* ---- 编辑器（深色统一态）---- */
+  .editor{width:100%;max-width:380px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#1E1E2E;box-shadow:0 16px 36px rgba(0,0,0,.45)}
+  .ed-bar{height:38px;background:#1E1E2E;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 14px;gap:8px}
+  .ed-name{font-size:12.5px;font-weight:600;color:#fff}
+  .ed-meta{font-size:11px;color:var(--sub)}
+  .ed-x{margin-left:auto;color:var(--faint);font-size:15px}
+  .ed-body{height:64px;background:#000;display:flex;align-items:center;justify-content:center;color:#3B3B3B;font-size:11px}
+  .ed-track{height:26px;background:#262637;border-top:1px solid var(--line)}
+  .banner{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:12px;
+          padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 16px 36px rgba(0,0,0,.45)}
+  .banner .txt{flex:1}
+  .banner .b-t{font-size:12.5px;font-weight:600;color:#fff;line-height:1.4}
+  .banner .b-s{font-size:11px;color:var(--sub);margin-top:3px;line-height:1.5}
+  .banner .b-btns{display:flex;gap:8px}
+  .mini{height:32px;padding:0 14px;border:none;border-radius:9px;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer}
+  .mini-primary{background:var(--teal-grad);color:#fff}
+  .mini-ghost{background:var(--surface-2);color:var(--text)}
+
+  .note{font-size:11.5px;color:var(--sub);margin-top:12px;line-height:1.6;padding-left:2px}
+  .note b{color:var(--text)}
+
+  .divider{height:1px;background:var(--line);margin:8px 0 4px}
+  .speclist{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:28px}
+  .speclist .grid{display:grid;grid-template-columns:150px 1fr;gap:8px 18px;font-size:12.5px;line-height:1.6}
+  .speclist .k{color:var(--faint);font-weight:600}
+  .speclist .v{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-title">视频合成节点 · 多人协作占用 &amp; 申请编辑</div>
+  <div class="page-sub">
+    供天翼摘取文案参考，不需要原封不动照搬。用到哪个取哪个哈
+  </div>
+
+  <div class="cols">
+
+    <!-- ============ 申请方 B ============ -->
+    <div class="side">
+      <div class="side-head">
+        <span class="badge-role role-b">申请方</span>
+        <span class="side-title">李四 · 想进入节点</span>
+      </div>
+      <div class="side-desc">李四在画布上点开一个正在被别人编辑的「视频合成」节点。</div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">1</span>画布上：节点显示"被占用"</div>
+        <div class="stage">
+          <div class="node locked">
+            <div class="occ">
+              <span class="av zhang">张</span><span class="live-dot"></span>
+              <span class="occ-txt">张三 编辑中</span>
+            </div>
+            <div class="node-hd">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+              <span class="node-name" style="color:#8A8F98">视频合成</span>
+              <span class="node-seg">6 段</span>
+            </div>
+            <div class="thumb"><svg width="30" height="30" viewBox="0 0 24 24" fill="#3A3D44"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="node-foot"><button class="btn-open dim">🔒 张三正在编辑</button></div>
+          </div>
+        </div>
+        <div class="note">节点边框转灰、按钮置灰加锁，顶部气泡显示占用者头像 +「编辑中」+ 绿色实时点。悬停可显示"张三 · 已编辑 3 分钟"。</div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">2</span>点击节点 → 弹窗</div>
+        <div class="stage">
+          <div class="dlg">
+            <div class="dlg-ico di-amber"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <div class="dlg-title">「视频合成」正在被编辑</div>
+            <div class="dlg-body"><b>张三</b> 正在编辑此节点，同一时间仅支持一人编辑。你可以向 ta 申请编辑，对方同意后即可接管。</div>
+            <div class="dlg-actions">
+              <button class="bt bt-ghost">取消</button>
+              <button class="bt bt-primary">申请编辑</button>
+            </div>
+          </div>
+        </div>
+        <div class="note">只读查看未上线，弹窗只保留「申请编辑 / 取消」两个动作，不给"先看看"的入口，避免承诺做不到的功能。</div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">3</span>已申请：等待响应</div>
+        <div class="stage">
+          <div class="toast">
+            <div class="spin"></div>
+            <div><div class="t-title">已向 张三 发送编辑申请</div><div class="t-sub">等待对方确认…（约 30 秒后自动超时）</div></div>
+            <span class="t-act">取消申请</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">4</span>结果反馈（三选一）</div>
+        <div class="stage" style="flex-direction:column;gap:12px;align-items:stretch">
+          <div class="toast">
+            <div class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#06210F" stroke-width="3.4"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div><div class="t-title">张三 已交出编辑权限</div><div class="t-sub">正在进入编辑，将看到最新内容…</div></div>
+          </div>
+          <div class="toast">
+            <div class="xk"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+            <div><div class="t-title">张三 暂不方便交出编辑权限</div><div class="t-sub">可稍后再试</div></div>
+          </div>
+          <div class="toast">
+            <div class="xk"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><polyline points="12 8 12 13"/></svg></div>
+            <div><div class="t-title">申请已超时</div><div class="t-sub">张三 未及时响应，可重新申请</div></div>
+          </div>
+        </div>
+        <div class="note"><b>同意</b> → 进入编辑器、载入最新内容；<b>拒绝 / 超时</b> → 停留在画布，可再次申请。</div>
+      </div>
+    </div>
+
+    <!-- ============ 占用方 A ============ -->
+    <div class="side">
+      <div class="side-head">
+        <span class="badge-role role-a">占用方</span>
+        <span class="side-title">张三 · 正在编辑中</span>
+      </div>
+      <div class="side-desc">张三正在视频合成编辑器里工作，此时收到李四的编辑申请。</div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">1</span>编辑器内：收到申请提示</div>
+        <div class="stage" style="flex-direction:column;gap:14px">
+          <div class="editor">
+            <div class="ed-bar">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#56C7CF" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/></svg>
+              <span class="ed-name">视频合成</span><span class="ed-meta">6 段 · 00:48</span><span class="ed-x">✕</span>
+            </div>
+            <div class="ed-body">◐ 编辑器工作区（预览黑底）</div>
+            <div class="ed-track"></div>
+          </div>
+          <div class="banner">
+            <span class="av li">李</span>
+            <div class="txt">
+              <div class="b-t">李四 申请编辑此节点</div>
+              <div class="b-s">同意后你将退出编辑并交出权限，改动会自动保存。</div>
+            </div>
+            <div class="b-btns">
+              <button class="mini mini-ghost">拒绝</button>
+              <button class="mini mini-primary">同意并退出</button>
+            </div>
+          </div>
+        </div>
+        <div class="note">建议用<b>顶部横幅（非阻断）</b>而非弹窗——张三正在干活，弹窗打断太重。横幅可停留、可关（＝忽略）。同一人反复申请做合并防打扰。</div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">2A</span>点"同意并退出"</div>
+        <div class="stage">
+          <div class="toast">
+            <div class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#06210F" stroke-width="3.4"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div><div class="t-title">已把编辑权限交给 李四</div><div class="t-sub">改动已保存，你已退出编辑</div></div>
+          </div>
+        </div>
+        <div class="note">系统<b>先自动保存</b>再移交，张三退出到画布；不丢改动，也不用手动点保存。（只读未上线，退出后回画布而非留在查看态。）</div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">2B</span>点"拒绝"</div>
+        <div class="stage">
+          <div class="toast">
+            <div class="xk"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+            <div><div class="t-title">已拒绝 李四 的申请</div><div class="t-sub">你可以继续编辑</div></div>
+          </div>
+        </div>
+        <div class="note">拒绝后张三继续编辑不受影响；李四侧收到"暂不方便交出"提示。</div>
+      </div>
+
+      <div class="step">
+        <div class="step-label"><span class="step-num">3</span>可选：编辑完主动退出</div>
+        <div class="stage">
+          <div class="dlg" style="width:320px">
+            <div class="dlg-title" style="font-size:15px">退出编辑并释放节点？</div>
+            <div class="dlg-body">退出后其他人即可进入编辑，改动会自动保存。<br><b>李四</b> 正在等待编辑，可直接交给 ta。</div>
+            <div class="dlg-actions" style="flex-direction:column;gap:9px">
+              <button class="bt bt-green" style="flex:none;width:100%">交给 李四 并退出</button>
+              <button class="bt bt-ghost" style="flex:none;width:100%">退出并释放</button>
+            </div>
+            <span class="txtlink">继续编辑</span>
+          </div>
+        </div>
+        <div class="note">若有人在排队等编辑，退出时优先提示"交给 XX"，让移交更顺滑。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 文案速查 -->
+  <div class="speclist">
+    <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:14px">📋 文案速查表</div>
+    <div class="grid">
+      <div class="k">节点占用气泡</div><div class="v">张三 编辑中</div>
+      <div class="k">占用态按钮</div><div class="v">🔒 张三正在编辑</div>
+      <div class="k">申请弹窗标题</div><div class="v">「视频合成」正在被编辑</div>
+      <div class="k">申请弹窗正文</div><div class="v">张三 正在编辑此节点，同一时间仅支持一人编辑。你可以向 ta 申请编辑，对方同意后即可接管。</div>
+      <div class="k">申请弹窗按钮</div><div class="v">取消 / 申请编辑</div>
+      <div class="k">等待中</div><div class="v">已向 张三 发送编辑申请，等待对方确认…</div>
+      <div class="k">申请通过</div><div class="v">张三 已交出编辑权限，正在进入编辑，将看到最新内容…</div>
+      <div class="k">申请被拒</div><div class="v">张三 暂不方便交出编辑权限，可稍后再试</div>
+      <div class="k">申请超时</div><div class="v">申请已超时，张三 未及时响应</div>
+      <div class="divider" style="grid-column:1/-1"></div>
+      <div class="k">收到申请横幅</div><div class="v">李四 申请编辑此节点 — 同意后你将退出编辑并交出权限，改动会自动保存。</div>
+      <div class="k">横幅按钮</div><div class="v">同意并退出 / 拒绝</div>
+      <div class="k">同意后</div><div class="v">已把编辑权限交给 李四，改动已保存，你已退出编辑</div>
+      <div class="k">拒绝后</div><div class="v">已拒绝 李四 的申请，你可以继续编辑</div>
+      <div class="k">主动退出弹窗</div><div class="v">退出编辑并释放节点？交给 李四 并退出 / 退出并释放 / 继续编辑</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
